@@ -121,7 +121,9 @@ Repeated, conflicting, or unsafe actions reduce incremental reward.
 ├── Dockerfile
 ├── inference.py
 ├── openenv.yaml
+├── pyproject.toml
 ├── requirements.txt
+├── uv.lock
 ├── server/
 │   ├── __init__.py
 │   └── app.py
@@ -145,18 +147,36 @@ uvicorn server.app:app --host 0.0.0.0 --port 7860
 
 ## API Usage
 
+Endpoints:
+
+| Method | Path      | Purpose                                                        |
+| ------ | --------- | -------------------------------------------------------------- |
+| `POST` | `/reset`  | Start an episode and return the first observation              |
+| `POST` | `/step`   | Apply one action and return the observation, reward and status |
+| `GET`  | `/state`  | Inspect the current environment state                          |
+| `GET`  | `/tasks`  | List the built-in tasks (id, title, difficulty, description)   |
+| `GET`  | `/health` | Liveness check, returns `{"status": "ok"}`                     |
+
 Reset the environment:
 
 ```bash
 curl -X POST http://127.0.0.1:7860/reset
 ```
 
-Take a step:
+With no body, each reset moves to the next task in order. To pick a specific task, pass its id (see `/tasks`):
+
+```bash
+curl -X POST http://127.0.0.1:7860/reset \
+  -H "Content-Type: application/json" \
+  -d '{"task_id":"medium_outage_enterprise"}'
+```
+
+Take a step. The action goes inside an `action` object:
 
 ```bash
 curl -X POST http://127.0.0.1:7860/step \
   -H "Content-Type: application/json" \
-  -d '{"action_type":"classify_intent","value":"billing"}'
+  -d '{"action":{"action_type":"classify_intent","value":"billing"}}'
 ```
 
 Inspect state:
@@ -169,18 +189,27 @@ curl http://127.0.0.1:7860/state
 
 The root `inference.py` script uses the OpenAI Python client against any OpenAI-compatible endpoint.
 
-Expected environment variables:
+Environment variables:
 
-- `API_BASE_URL`
-- `MODEL_NAME`
-- `HF_TOKEN`
+| Variable                | Default                                | Notes                                                                              |
+| ----------------------- | -------------------------------------- | ---------------------------------------------------------------------------------- |
+| `API_BASE_URL`          | `https://router.huggingface.co/v1`     | OpenAI-compatible endpoint                                                         |
+| `MODEL_NAME`            | `openai/gpt-oss-120b:fastest`          | Model to call                                                                      |
+| `HF_TOKEN`              | none                                   | API key. If unset, the script skips the model and uses its built-in fallback policy |
+| `MODEL_TIMEOUT_SECONDS` | `8`                                    | Per-request timeout for the model call                                             |
 
-Run:
+Run against a model:
 
 ```bash
 API_BASE_URL="https://your-openai-compatible-endpoint/v1" \
 MODEL_NAME="your-model" \
 HF_TOKEN="your-token" \
+python3 inference.py
+```
+
+Run without a model (uses the deterministic fallback policy, no network needed):
+
+```bash
 python3 inference.py
 ```
 
